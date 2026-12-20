@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frontier Realms 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101a18;color:#f5f2df;font:15px system-ui}#hud{position:fixed;inset:12px 12px auto;z-index:2;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}#hud>*{pointer-events:auto}.panel{background:#152521eF;border:1px solid #66816c;border-radius:10px;padding:9px 12px;box-shadow:0 5px 22px #0007}button{background:#b78b4d;color:#17140d;border:0;border-radius:7px;padding:9px 12px;font-weight:700}button:active{transform:scale(.97)}#hint{position:fixed;bottom:12px;left:12px;z-index:2;max-width:330px;line-height:1.4}#status{margin-left:auto}canvas{display:block}
+</style>
+</head>
+<body>
+<div id="hud"><div class="panel"><b>FRONTIER REALMS</b> · 3D RTS</div><div class="panel">🪙 Gold: <span id="gold">250</span>　👥 Units: <span id="units">3</span></div><button id="worker">Train worker · 50</button><button id="guard">Train guard · 80</button><button id="outpost">Build outpost · 120</button><div class="panel" id="status">Select a unit</div></div>
+<div id="hint" class="panel">Click a blue unit to select it, then click the ground to move. Workers can gather gold by clicking a gold pile.</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x91b7c2);scene.fog=new THREE.Fog(0x91b7c2,28,65);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,100);camera.position.set(0,17,22);camera.lookAt(0,0,0);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe6f5ff,0x485338,2));const sun=new THREE.DirectionalLight(0xffe3b0,2.3);sun.position.set(-8,16,9);sun.castShadow=true;scene.add(sun);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:0x66834c,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(60,30,0x46623c,0x587747);grid.position.y=.015;scene.add(grid);
+const units=[],targets=[],goldPiles=[];let selected=null,gold=250;
+function mat(c){return new THREE.MeshStandardMaterial({color:c,roughness:.8})}
+function makeUnit(x,z,color=0x397fd0,kind='worker'){const g=new THREE.Group();const body=new THREE.Mesh(new THREE.CylinderGeometry(.34,.42,.75,10),mat(color));body.position.y=.55;body.castShadow=true;g.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.25,12,10),mat(0xe8c69a));head.position.y=1.08;g.add(head);g.position.set(x,0,z);scene.add(g);g.userData={kind,goal:null};units.push(g);updateCounts();return g}
+function tree(x,z){const g=new THREE.Group();let t=new THREE.Mesh(new THREE.CylinderGeometry(.15,.22,1.4,7),mat(0x65442a));t.position.y=.7;g.add(t);let l=new THREE.Mesh(new THREE.ConeGeometry(.9,2.1,8),mat(0x24553a));l.position.y=2;g.add(l);g.position.set(x,0,z);scene.add(g)}
+function pile(x,z){const g=new THREE.Group();for(let i=0;i<5;i++){let m=new THREE.Mesh(new THREE.DodecahedronGeometry(.32+Math.random()*.13),mat(0xe8b83e));m.position.set((Math.random()-.5)*.7,.25,(Math.random()-.5)*.7);g.add(m)}g.position.set(x,0,z);scene.add(g);goldPiles.push(g)}
+for(let i=0;i<30;i++){let x=(Math.random()-.5)*48,z=(Math.random()-.5)*48;if(Math.abs(x)>5||Math.abs(z)>5)tree(x,z)}
+pile(7,4);pile(-9,-6);pile(12,-10);
+makeUnit(-2,0);makeUnit(-3,1);makeUnit(-2,2);
+function updateCounts(){document.querySelector('#units').textContent=units.length;document.querySelector('#gold').textContent=gold}
+function say(s){document.querySelector('#status').textContent=s}
+function select(u){if(selected?.userData.ring)selected.remove(selected.userData.ring);selected=u;if(u){const r=new THREE.Mesh(new THREE.RingGeometry(.48,.58,28),new THREE.MeshBasicMaterial({color:0xffe56b,side:THREE.DoubleSide}));r.rotation.x=-Math.PI/2;r.position.y=.04;u.add(r);u.userData.ring=r;say('Selected: '+u.userData.kind)}}
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();function hit(e){mouse.x=e.clientX/innerWidth*2-1;mouse.y=-(e.clientY/innerHeight)*2+1;ray.setFromCamera(mouse,camera);return ray}
+renderer.domElement.addEventListener('pointerdown',e=>{let r=hit(e),objs=[...units,...goldPiles];let h=r.intersectObjects(objs,true)[0];if(h){let u=units.find(v=>v===h.object||v.children.includes(h.object));if(u){select(u);return}let p=goldPiles.find(v=>v===h.object.parent||v===h.object);if(p&&selected?.userData.kind==='worker'){selected.userData.goal={x:p.position.x,z:p.position.z,gather:true};say('Worker gathering gold');return}}
+let floor=r.intersectObject(ground)[0];if(floor&&selected)selected.userData.goal={x:floor.point.x,z:floor.point.z};});
+function train(kind,cost){if(gold<cost){say('Not enough gold');return}gold-=cost;makeUnit((Math.random()-.5)*3,3+Math.random()*2,kind==='guard'?0x3264b6:0x4c9bda,kind);say(kind+' trained');updateCounts()}
+document.querySelector('#worker').onclick=()=>train('worker',50);document.querySelector('#guard').onclick=()=>train('guard',80);
+document.querySelector('#outpost').onclick=()=>{if(gold<120){say('Not enough gold');return}gold-=120;const b=new THREE.Mesh(new THREE.BoxGeometry(2,1.5,2),mat(0x8a6139));b.position.set(4,.75,-3);b.castShadow=true;scene.add(b);const roof=new THREE.Mesh(new THREE.ConeGeometry(1.6,.9,4),mat(0x9b3f2d));roof.position.set(4,1.95,-3);roof.rotation.y=Math.PI/4;scene.add(roof);say('Outpost built');updateCounts()};
+let last=0;function animate(t){requestAnimationFrame(animate);let dt=Math.min((t-last)/1000,.05);last=t;for(const u of units){let g=u.userData.goal;if(g){let d=new THREE.Vector3(g.x-u.position.x,0,g.z-u.position.z);if(d.length()>.15){d.normalize();u.position.addScaledVector(d,dt*3);u.rotation.y=Math.atan2(d.x,d.z)}else if(g.gather){gold+=5;updateCounts();u.userData.goal=null;say('Gold collected +5')}}}renderer.render(scene,camera)}animate(0);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
